@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f2e22">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel del organizador · Almuerzo Navideño TI 2026</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%AD%90%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="admin.html">
+        <span class="brand-mark"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg></span>
+        <span class="brand-text"><strong>Panel del organizador</strong><span>Almuerzo Navideño TI 2026</span></span>
+      </a>
+      <div class="topbar-actions">
+        <span id="status-pill"></span>
+        <span id="admin-email" class="hide-sm" style="font-size:.85rem;color:var(--gold-300)"></span>
+        <button id="btn-logout" class="btn btn-ghost-light btn-sm" hidden><svg class="i" aria-hidden="true"><use href="#i-logout"/></svg><span class="hide-sm">Salir</span></button>
+      </div>
+    </header>
+
+    <main class="main wide">
+      <section class="screen" data-screen="loading">
+        <div class="loader"><div class="ring"></div><p id="loading-text">Cargando panel…</p></div>
+      </section>
+
+      <section class="screen" data-screen="setup" hidden>
+        <div class="card narrow setup-card">
+          <h2 class="card-title">Falta configurar Firebase</h2>
+          <p>Completa <code>js/firebase-config.js</code> con la configuración pública de tu proyecto (ver <code>README.md</code>).</p>
+        </div>
+      </section>
+
+      <!-- LOGIN -->
+      <section class="screen" data-screen="login" hidden>
+        <div class="login-wrap">
+          <form id="form-login" class="card" style="width:min(440px,100%)" novalidate>
+            <div class="success-mark" style="width:64px;height:64px"><svg class="i" aria-hidden="true" style="width:30px;height:30px"><use href="#i-lock"/></svg></div>
+            <h2 class="card-title" style="justify-content:center">Acceso del organizador</h2>
+            <p class="card-sub center">Ingresa con la cuenta creada en Firebase Authentication.</p>
+            <div class="field">
+              <label for="in-email">Correo</label>
+              <input id="in-email" class="input" type="email" autocomplete="username" required>
+            </div>
+            <div class="field">
+              <label for="in-pass">Contraseña</label>
+              <input id="in-pass" class="input" type="password" autocomplete="current-password" required>
+            </div>
+            <p id="login-error" class="error-text" role="alert"></p>
+            <button id="btn-login" class="btn btn-primary btn-block btn-lg" type="submit">Ingresar</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- SIN PERMISOS -->
+      <section class="screen" data-screen="denied" hidden>
+        <div class="card narrow">
+          <h2 class="card-title"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg> Cuenta sin permisos de organizador</h2>
+          <p class="card-sub">Iniciaste sesión correctamente, pero esta cuenta no está registrada como administradora.</p>
+          <p>Para habilitarla, crea en Firestore la colección <b>admins</b> con un documento cuyo ID sea este UID:</p>
+          <div class="who"><div class="who-left"><div><small>UID de tu cuenta</small><strong id="denied-uid" style="font-family:ui-monospace,Consolas,monospace"></strong></div></div>
+            <button class="btn btn-ghost btn-sm" id="btn-copy-uid"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg> Copiar</button></div>
+          <p style="font-size:.9rem;color:var(--muted)">Luego recarga esta página. (Instrucciones en README.md → “Configurar el administrador”.)</p>
+          <button class="btn btn-green" onclick="location.reload()">Ya lo hice, recargar</button>
+        </div>
+      </section>
+
+      <!-- INICIALIZAR -->
+      <section class="screen" data-screen="init" hidden>
+        <div class="card narrow">
+          <h2 class="card-title"><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg> Inicializar el evento</h2>
+          <p class="card-sub">Aún no existe la configuración del evento ni la carta oficial en Firestore.</p>
+          <p>Se crearán:</p>
+          <ul>
+            <li><b>Configuración</b>: restaurante GALLO, recepción <b>cerrada</b> (la abrirás cuando estés listo), sin fecha límite.</li>
+            <li><b>Carta oficial</b> con todos los precios indicados (incluidas las gaseosas <b>Zero</b> a S/ 7.90).</li>
+          </ul>
+          <button id="btn-init" class="btn btn-primary btn-lg btn-block">Crear configuración y carta</button>
+        </div>
+      </section>
+
+      <!-- PANEL -->
+      <section class="screen admin-grid" data-screen="dashboard" hidden>
+        <div id="catalog-sync"></div>
+        <div class="kpis" id="kpis"></div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="panel-head"><h2><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg> Recepción de pedidos</h2></div>
+            <div class="status-box">
+              <div><div class="big" id="rc-state"></div><div id="rc-detail" style="font-size:.88rem;color:var(--muted)"></div></div>
+              <button id="btn-toggle-open" class="btn"></button>
+            </div>
+            <form id="form-deadline">
+              <div class="field">
+                <label for="in-deadline">Fecha y hora límite</label>
+                <input id="in-deadline" class="input" type="datetime-local">
+                <span class="hint">Después de esta hora el servidor rechaza pedidos nuevos y modificaciones, aunque la recepción figure abierta.</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-green btn-sm" type="submit"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg> Guardar límite</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="btn-clear-deadline">Quitar límite</button>
+              </div>
+            </form>
+          </div>
+
+          <form class="card" id="form-event">
+            <div class="panel-head"><h2><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg> Datos del evento</h2></div>
+            <div class="form-grid">
+              <div class="field"><label for="ev-date">Fecha</label><input id="ev-date" class="input" type="date"></div>
+              <div class="field"><label for="ev-time">Hora</label><input id="ev-time" class="input" type="time"></div>
+            </div>
+            <div class="field"><label for="ev-place">Lugar</label><input id="ev-place" class="input" type="text" maxlength="120" placeholder="Dirección o local de GALLO"></div>
+            <div class="form-grid">
+              <div class="field"><label for="ev-restaurant">Restaurante</label><input id="ev-restaurant" class="input" type="text" maxlength="60"></div>
+              <div class="field"><label for="ev-expected">Total de participantes esperados</label><input id="ev-expected" class="input" type="number" min="0" max="500" step="1"></div>
+            </div>
+            <button class="btn btn-green" type="submit"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Guardar datos</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="panel-head">
+            <h2><svg class="i" aria-hidden="true"><use href="#i-list"/></svg> Pedidos <span id="orders-count" class="pill pill-warn"></span></h2>
+            <div class="btn-row">
+              <button class="btn btn-ghost btn-sm" id="btn-csv"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Exportar CSV</button>
+              <button class="btn btn-gold btn-sm" id="btn-summary"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg> Resumen para restaurante</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="input-icon"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="in-search" class="input" type="search" placeholder="Buscar participante…"></div>
+            <select id="in-filter" class="select" aria-label="Filtrar pedidos"></select>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Nombre</th><th>Pedido</th><th class="num">Cantidad</th><th>Observaciones</th><th class="num">Total</th><th>Fecha de confirmación</th><th></th></tr></thead>
+              <tbody id="orders-body"></tbody>
+              <tfoot id="orders-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="panel-head"><h2><svg class="i" aria-hidden="true"><use href="#i-plate"/></svg> Consolidado por producto</h2></div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Producto</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Subtotal</th></tr></thead>
+              <tbody id="products-body"></tbody>
+              <tfoot id="products-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <details class="card collapsible" id="catalog-card">
+          <summary class="panel-head" style="margin:0">
+            <h2><svg class="i" aria-hidden="true"><use href="#i-tag"/></svg> Carta oficial y precios</h2>
+            <svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </summary>
+          <div style="margin-top:16px">
+            <div class="notice">
+              <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+              <div><strong>Fuente oficial de precios</strong>Los participantes solo ven y pagan los precios publicados aquí, y Firestore recalcula cada total con ellos.
+              Cambiar un precio no modifica los pedidos guardados, pero el panel recalcula todo con el precio vigente.</div>
+            </div>
+            <div class="table-wrap">
+              <table class="data price-table">
+                <thead><tr><th>Producto</th><th>Categoría</th><th class="num">Precio (S/)</th><th>Disponible</th></tr></thead>
+                <tbody id="price-body"></tbody>
+              </table>
+            </div>
+            <div class="btn-row end" style="margin-top:14px">
+              <button class="btn btn-ghost" id="btn-reset-prices">Descartar cambios</button>
+              <button class="btn btn-primary" id="btn-publish"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Publicar carta</button>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+    <footer class="footer">Panel del organizador · Datos en tiempo real desde Firestore</footer>
+  </div>
+
+  <script>
+    setTimeout(function () {
+      if (!window.__appBooted) {
+        var t = document.getElementById('loading-text');
+        if (t) t.textContent = 'No se pudo cargar el panel. Revisa tu conexión o usa un navegador actualizado.';
+      }
+    }, 12000);
+  </script>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "almuerzo-navideno-ti-2026",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Registro de pedidos del Almuerzo Navideño TI 2026 (GitHub Pages + Firebase plan Spark).",
+  "type": "module",
+  "scripts": {
+    "test:logic": "node --test tests/logic.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-almuerzo \"node --test tests/rules.test.mjs\"",
+    "test": "npm run test:logic && npm run test:rules",
+    "serve": "npx --yes http-server -p 8080 -c-1 ."
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0",
+    "firebase-tools": "^16.0.0"
+  }
+}

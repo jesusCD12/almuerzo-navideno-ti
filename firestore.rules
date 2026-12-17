@@ -1,0 +1,174 @@
+rules_version = '2';
+
+// =====================================================================
+//  ALMUERZO NAVIDEÑO TI 2026 — Reglas de seguridad de Cloud Firestore
+//  Compatibles con el plan gratuito Spark (no requieren Cloud Functions).
+//
+//  Modelo de seguridad
+//  - Participantes: Firebase Auth ANÓNIMO (sin cuentas ni contraseñas).
+//    Cada pedido vive en orders/{uid}; solo su dueño puede leerlo,
+//    crearlo, modificarlo o anularlo, y solo mientras la recepción esté
+//    abierta según el SERVIDOR (request.time), no según el navegador.
+//  - Organizador: Firebase Auth con correo/contraseña + documento
+//    admins/{uid} creado manualmente en la consola (nadie puede
+//    auto-asignarse ese rol desde la app).
+//  - Precios: el cliente solo envía IDs y cantidades. Las reglas leen el
+//    catálogo protegido config/catalog y RECALCULAN el total; si el
+//    total enviado no coincide, la escritura se rechaza.
+// =====================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------- utilidades -------------------------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function settings() {
+      return get(/databases/$(database)/documents/config/settings).data;
+    }
+
+    function officialPrices() {
+      return get(/databases/$(database)/documents/config/catalog).data.prices;
+    }
+
+    // Recepción abierta: interruptor del organizador + fecha límite
+    // evaluada con la hora del servidor.
+    function receptionOpen() {
+      let s = settings();
+      return s.isOpen == true
+        && (s.get('deadline', null) == null || request.time < s.deadline);
+    }
+
+    // Todos los productos posibles (debe coincidir con js/catalog.js).
+    function allProductIds() {
+      return [
+        'pollo_entero', 'pollo_medio', 'cuarto_pecho', 'cuarto_pierna',
+        'chaufa_pecho', 'chaufa_pierna',
+        'pollo_broaster',
+        'mostrito_pecho', 'mostrito_pierna', 'mostrito_broaster',
+        'lomo_saltado', 'filete_pechuga', 'filete_pierna',
+        'vaso_personal', 'jarra_litro',
+        'inca_kola_normal', 'inca_kola_zero', 'coca_cola_normal', 'coca_cola_zero',
+        'torta_chocolate', 'tres_leches'
+      ];
+    }
+
+    function line(items, p, id) {
+      return items.get(id, 0) * p.get(id, 0);
+    }
+
+    // Total oficial en céntimos = suma(cantidad × precio oficial).
+    function orderTotal(items, p) {
+      return line(items, p, 'pollo_entero') + line(items, p, 'pollo_medio')
+        + line(items, p, 'cuarto_pecho') + line(items, p, 'cuarto_pierna')
+        + line(items, p, 'chaufa_pecho') + line(items, p, 'chaufa_pierna')
+        + line(items, p, 'pollo_broaster')
+        + line(items, p, 'mostrito_pecho') + line(items, p, 'mostrito_pierna')
+        + line(items, p, 'mostrito_broaster')
+        + line(items, p, 'lomo_saltado') + line(items, p, 'filete_pechuga')
+        + line(items, p, 'filete_pierna')
+        + line(items, p, 'vaso_personal') + line(items, p, 'jarra_litro')
+        + line(items, p, 'inca_kola_normal') + line(items, p, 'inca_kola_zero')
+        + line(items, p, 'coca_cola_normal') + line(items, p, 'coca_cola_zero')
+        + line(items, p, 'torta_chocolate') + line(items, p, 'tres_leches');
+    }
+
+    function validOrder(uid) {
+      let d = request.resource.data;
+      let p = officialPrices();
+      return d.keys().hasOnly(['uid', 'name', 'items', 'notes', 'totalCents', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['uid', 'name', 'items', 'notes', 'totalCents', 'createdAt', 'updatedAt'])
+        // identidad: el pedido pertenece a quien lo escribe
+        && d.uid == uid
+        // nombre
+        && d.name is string && d.name.size() >= 3 && d.name.size() <= 60
+        // productos: no vacío, solo productos publicados en el catálogo oficial
+        && d.items is map && d.items.size() >= 1
+        && d.items.keys().hasOnly(p.keys())
+        // cantidades: enteros de 1 a 20 (sin negativos, ceros ni decimales)
+        && d.items.values().hasOnly([1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+                                     11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+        // observaciones
+        && d.notes is string && d.notes.size() <= 300
+        // total recalculado con precios oficiales (el cliente no decide precios)
+        && d.totalCents is int && d.totalCents == orderTotal(d.items, p)
+        // marca de tiempo del servidor
+        && d.updatedAt == request.time;
+    }
+
+    function validSettings() {
+      let d = request.resource.data;
+      let k = ['isOpen', 'deadline', 'eventDate', 'eventTime', 'place',
+               'restaurant', 'expectedParticipants', 'updatedAt'];
+      return d.keys().hasOnly(k) && d.keys().hasAll(k)
+        && d.isOpen is bool
+        && (d.deadline == null || d.deadline is timestamp)
+        && d.eventDate is string && d.eventDate.size() <= 10
+        && d.eventTime is string && d.eventTime.size() <= 5
+        && d.place is string && d.place.size() <= 120
+        && d.restaurant is string && d.restaurant.size() >= 1 && d.restaurant.size() <= 60
+        && d.expectedParticipants is int
+        && d.expectedParticipants >= 0 && d.expectedParticipants <= 500
+        && d.updatedAt == request.time;
+    }
+
+    function validCatalog() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['prices', 'updatedAt'])
+        && d.prices is map && d.prices.size() >= 1
+        && d.prices.keys().hasOnly(allProductIds())
+        && d.updatedAt == request.time;
+    }
+
+    // --------------------------- pedidos ---------------------------
+    match /orders/{uid} {
+      // Lectura: el dueño (su propio pedido) o el organizador (todos).
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      // Un solo pedido por persona: el ID del documento ES su UID.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && receptionOpen()
+        && validOrder(uid)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && receptionOpen()
+        && validOrder(uid)
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      // Anular: el dueño (si está abierto) o el organizador.
+      allow delete: if isAdmin()
+        || (signedIn() && request.auth.uid == uid && receptionOpen());
+    }
+
+    // ------------------- configuración pública -------------------
+    // settings: fecha, hora, lugar, estado de recepción y fecha límite.
+    // catalog: precios oficiales en céntimos.
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && ((docId == 'settings' && validSettings())
+            || (docId == 'catalog' && validCatalog()));
+    }
+
+    // -------------------------- administradores --------------------------
+    // Se crean SOLO desde la consola de Firebase. Cada usuario puede
+    // comprobar si él mismo es administrador; nadie puede escribir aquí.
+    match /admins/{adminUid} {
+      allow get: if signedIn() && request.auth.uid == adminUid;
+      allow list, write: if false;
+    }
+
+    // Todo lo demás queda denegado por defecto.
+  }
+}
